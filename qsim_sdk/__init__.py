@@ -252,12 +252,79 @@ def _to_photonic(circuit: Any, input_state: Any) -> str:
     )
 
 
+def _pennylane_to_qasm2(circuit: Any, qml: Any) -> str:
+    """A PennyLane tape, or a QNode that takes no arguments, as QASM2.
+
+    PennyLane writes the gates itself. The measurements are written here: the
+    first wire the circuit returns goes into the first classical bit, so its
+    counts read like every other circuit's, first wire on the right.
+    """
+    tape, device = circuit, None
+    if isinstance(circuit, qml.QNode):
+        device = circuit.device.wires
+        try:
+            tape = qml.workflow.construct_tape(circuit)()
+        except TypeError as exc:
+            raise TypeError(
+                f"this QNode does not run without arguments ({exc}); pass "
+                f"qml.workflow.construct_tape(qnode)(...) with them instead"
+            ) from exc
+    for mp in tape.measurements:
+        if (type(mp).__name__ not in ("CountsMP", "SampleMP", "ProbabilityMP")
+                or mp.obs is not None or mp.mv is not None):
+            raise ValueError(
+                f"{mp} cannot be sent: a circuit comes back as counts of its wires. "
+                f"Return qml.counts(), qml.sample() or qml.probs(), and give run() "
+                f"the observable if you want its value. The pennylane-zksf package "
+                f"takes qml.expval as it is."
+            )
+    if tape.batch_size:
+        raise ValueError(
+            f"this circuit holds {tape.batch_size} values of a parameter at once; "
+            f"make one circuit of each and send them with run_batch()"
+        )
+
+    # PennyLane's own order: the device's, or, without one, number order when the
+    # wires are 0 to n-1 and the order of first use when they are anything else.
+    wires = list(tape.wires)
+    returned = [w for mp in tape.measurements for w in mp.wires]
+    whole = any(not mp.wires for mp in tape.measurements)  # counts() names no wire
+    if device:
+        wires = [w for w in device if whole or w in wires]
+    elif set(wires) == set(range(len(wires))):
+        wires.sort()
+    returned = wires if whole else list(dict.fromkeys(returned))
+    if not wires:
+        raise ValueError("this PennyLane circuit has no wires")
+
+    text = qml.to_openqasm(tape, wires=qml.wires.Wires(wires), rotations=False)
+    if callable(text):  # PennyLane 0.42 takes only a QNode there
+        text = tape.to_openqasm(wires=qml.wires.Wires(wires), rotations=False)
+    lines = [
+        line for line in text.splitlines()
+        # Its measurements, and the phase of the whole circuit, which no
+        # measurement can see and QASM2 has no statement for.
+        if not line.startswith(("creg c[", "gphase(")) and " -> c[" not in line
+    ]
+    if any(line.startswith("if(") for line in lines):
+        raise ValueError(
+            "a gate here depends on a measurement part-way through, which PennyLane "
+            "does not write as valid OpenQASM 2. Send qml.defer_measurements(circuit) "
+            "instead: name the wires to count, qml.counts(wires=...), and give the "
+            "device one more wire for each such measurement"
+        )
+    if returned:
+        lines.insert(lines.index(f"qreg q[{len(wires)}];") + 1, f"creg c[{len(returned)}];")
+        lines += [f"measure q[{wires.index(w)}] -> c[{i}];" for i, w in enumerate(returned)]
+    return "\n".join(lines) + "\n"
+
+
 def _to_qasm2(circuit: Any) -> str:
     """Normalize any supported circuit to a QASM2 string.
 
-    Qiskit circuits go straight through. Cirq, PennyLane, pyQuil and Braket
-    circuits are converted to Qiskit first via the qBraid transpiler (an
-    optional dependency: pip install qsim-sdk[multiframework]).
+    Qiskit circuits go straight through, and PennyLane writes its own. Cirq,
+    pyQuil and Braket circuits are converted to Qiskit first via the qBraid
+    transpiler (an optional dependency: pip install qsim-sdk[multiframework]).
     """
     if isinstance(circuit, QuantumCircuit):
         try:
@@ -269,6 +336,10 @@ def _to_qasm2(circuit: Any) -> str:
             from qiskit import qasm3
 
             return qasm3.dumps(circuit)
+    # Whoever holds a PennyLane circuit has imported PennyLane already.
+    qml = sys.modules.get("pennylane")
+    if qml is not None and isinstance(circuit, (qml.QNode, qml.tape.QuantumScript)):
+        return _pennylane_to_qasm2(circuit, qml)
     try:
         import qbraid
     except ImportError as exc:  # pragma: no cover - depends on optional extra
@@ -1005,10 +1076,10 @@ class Client:
             problems = [{"qubits": 8, "hamiltonian": h(j)} for j in couplings]
             job = client.run_solve_batch(problems, engine="neural.tpu")
 
-        WHY THIS IS NOT A LOOP OVER `solve`. On a TPU roughly 522 seconds of
-        every job is the machine being created and deleted, against about 113
-        seconds of work. A phase diagram sent one Hamiltonian at a time spends
-        four fifths of its money on provisioning; sent here that is paid once.
+        WHY THIS IS NOT A LOOP OVER `solve`. On a TPU most of a short job is
+        the machine being created, set up and deleted. A phase diagram sent one
+        Hamiltonian at a time pays for that at every point; sent here it is paid
+        once.
         `neural.cpu` accepts the same call and returns the same shape, because
         there is nothing to provision and therefore nothing to save, so the
         engine is a choice rather than a rewrite.
