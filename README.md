@@ -59,12 +59,18 @@ pip install qsim-sdk
 
 Requires Python 3.10 or newer. Dependencies are `httpx` and `qiskit`.
 
-To submit circuits written in Cirq, PennyLane, pyQuil, or Amazon Braket, install the
-optional transpiler extra, which routes them through qBraid into Qiskit:
+To submit circuits written in Cirq, pyQuil, or Amazon Braket, install the optional
+transpiler extra, which routes them through qBraid into Qiskit:
 
 ```bash
 pip install "qsim-sdk[multiframework]"
 ```
+
+A PennyLane circuit needs only PennyLane itself, 0.42 or later. Pass a tape, or a QNode
+that takes no arguments, returning `qml.counts`, `qml.sample` or `qml.probs`. Whatever
+the framework, counts come back as Qiskit writes them, first qubit on the right. For
+`qml.expval`, or to name our engines as a PennyLane device, use
+[pennylane-zksf](https://pypi.org/project/pennylane-zksf/).
 
 To use a quantum program as a differentiable PyTorch layer (`qsim_sdk.ml`), install the
 `ml` extra. torch is not a dependency of the base package, because most users of this
@@ -322,6 +328,8 @@ server-side, on a neural network quantum state. Read
 `result["ground_state"]["ceiling"]` rather than `result["energy"]`: the variational
 principle puts the true ground state at or below the energy found, and the ceiling adds
 the run's own error bound to give a number the true answer cannot exceed.
+`result["ground_state"]["floor"]` is the limit on the other side, worked out from your
+Hamiltonian rather than from the run: the true energy lies between the two.
 
 **`ansatz="rbm_symm"`** imposes translation symmetry on the network, which is the biggest
 accuracy lever available here. On a six-spin transverse-field Ising ring it reached
@@ -332,9 +340,8 @@ state of a Hamiltonian that breaks the symmetry, so it would converge above the 
 energy and report a ceiling that is honest and useless.
 
 **`run_solve_batch()` runs many Hamiltonians on ONE machine**, which matters on a TPU:
-roughly 522 seconds of every job is the machine being created and deleted, against about
-113 seconds of work. A phase diagram sent one Hamiltonian at a time spends four fifths of
-its money on provisioning; sent together, that is paid once.
+most of a short job is the machine being created, set up and deleted. A phase diagram sent
+one Hamiltonian at a time pays for that at every point; sent together, it is paid once.
 
 ```python
 problems = [{"qubits": 8, "hamiltonian": h(j)} for j in couplings]
@@ -477,22 +484,26 @@ Selection can be overridden with the `engine` argument.
 
 | Class | Engine | Method | Regime and constraints |
 |---|---|---|---|
-| CPU | `exact.cpu` | Aer statevector | Exact. Hard ceiling at 30 qubits, set by RAM |
+| CPU | `exact.cpu` | Aer statevector | Exact. Hard ceiling at 29 qubits, set by RAM |
 | CPU | `clifford` | Stim | Exact for Clifford and stabilizer circuits, scales to thousands of qubits. Rejects non-Clifford gates |
-| CPU | `mps.quimb.cpu` | Tensor network (quimb) | Matrix product state, past 100 qubits. Accuracy depends on circuit entanglement. The only engine offering measured single-run bounds |
+| CPU | `mps.quimb.cpu` | Tensor network (quimb) | Matrix product state, past 100 qubits. Accuracy depends on circuit entanglement. Reports a convergence check, or with `certified=True` a bound measured in that one run |
 | CPU | `mps.aer.cpu` | Tensor network (Aer) | An independent MPS implementation, retained for cross-checking against the quimb engine |
-| CPU | `pauli.cpu` | Pauli propagation | Expectation values rather than sampled counts. Supported gates: `h`, `cx`, `cz`, `swap`, `rx`, `ry`, `rz`, `rzz`, `rxx`, `ryy`, `x`, `y`, `z`, `s`, `t`, and their inverses |
-| CPU | `noisy.cpu` | Density matrix or statevector with a noise model | Device-noise preview, superconducting model by default, optional zero-noise error mitigation. Same 30-qubit ceiling. **Not certified without mitigation, see section 7** |
+| CPU | `pauli.cpu` | Pauli propagation | Expectation values rather than sampled counts. Works in `h`, `cx`, `cz`, `swap`, `rx`, `ry`, `rz`, `rzz`, `rxx`, `ryy`, `x`, `y`, `z`, `s`, `t`, and their inverses. Most other gates, a Toffoli for one, are rewritten in these; one that cannot be is refused by name |
+| CPU | `noisy.cpu` | Density matrix or statevector with a noise model | Device-noise preview, superconducting model by default, optional zero-noise error mitigation. Same 29-qubit ceiling. **Not certified without mitigation, see section 7** |
 | GPU | `exact.gpu` | Aer CUDA statevector | Exact, to 32 qubits |
+| TPU | `exact.tpu` | Statevector on a Google TPU (JAX) | Exact, to 29 qubits, in single precision: a relative error of order 1e-7 per gate, far below shot noise. Measurements at the end of the circuit only. Never routed to, so it is named explicitly. Priced like `neural.tpu` below; a batch is one task on one machine |
 | CPU | `analog.pulser.cpu` | Rydberg dynamics (QuTiP) | Neutral-atom analog. Takes a Pulser sequence, not a circuit, so it is never routed to and is named explicitly. Exact: the state is integrated without truncation, and the register is capped at 14 atoms. See section 5.0 |
+| GPU | `analog.pulser.gpu` | Rydberg dynamics (emu-sv) | The same Pulser sequence as `analog.pulser.cpu`, further: exact, and the register is capped at 20 atoms. Named explicitly |
 | QPU | `qpu.rigetti` | Real hardware | Rigetti Cepheus superconducting processor, 108 qubits. Billed at provider cost |
 | QPU | `qpu.ionq` | Real hardware | IonQ Forte Enterprise 1 trapped-ion processor, 36 qubits, 100 to 5,000 shots. Billed at provider cost |
 | QPU | `qpu.iqm.garnet` | Real hardware | IQM Garnet superconducting processor, 20 qubits, up to 20,000 shots. Billed at provider cost |
 | QPU | `qpu.iqm.emerald` | Real hardware | IQM Emerald superconducting processor, 54 qubits, up to 20,000 shots. Billed at provider cost |
 | CPU | `photonic.slos.cpu` | Linear optics (Perceval SLOS) | Photonic. Takes a circuit and an input Fock state, not a gate circuit, so it is never routed to and is named explicitly. Exact, and capped at 12 modes: cost grows with the ways the photons can distribute over the modes, so modes alone understate it. See section 5.0.1 |
+| GPU | `photonic.gpu` | Boson sampling (Clifford-Clifford) | The same circuit and input state as `photonic.slos.cpu`, further: to 24 modes and 12 photons, sampled exactly without enumerating every outcome. Named explicitly. See section 5.0.1 |
 | QPU | `qpu.aqt.ibex` | Real hardware | AQT IBEX Q1 trapped-ion processor, 12 qubits, up to 2,000 shots. Billed at provider cost |
 | QPU | `qpu.quera.aquila` | Real hardware | QuEra Aquila neutral-atom processor, up to 256 atoms. Takes the same Pulser sequence as `analog.pulser.cpu`, not a gate circuit, so it is named explicitly. Runs only inside QuEra's published execution windows: a submission outside one is accepted and waits. Billed at provider cost |
 | CPU | `neural.cpu` | Neural-network wavefunction (variational Monte Carlo) | Ground states rather than circuits: takes a Hamiltonian through `solve()`, up to 40 spins. A circuit sent to it is refused |
+| GPU | `neural.gpu` | The same method on a GPU | The same as `neural.cpu`, up to 40 spins. No machine to create first, so a short search starts in seconds |
 | TPU | `neural.tpu` | The same method on a Google TPU | The same results and bound as `neural.cpu`. $0.25 per task for the machine's first 480 seconds, start-up included, then $1.85 per chip-hour by the second; estimate it first with `estimate_solve()` |
 
 Two MPS implementations are maintained deliberately. Agreement between independent
@@ -513,11 +524,13 @@ Four protocols are defined. All are described in full, with worked figures, in
 | **ZCC-v0.1** | Simulated results | An error bound on the returned distribution |
 | **ZHF-v0.1** | Quantum-hardware results | Measured fidelity against the exact ideal distribution |
 | **ZQEC-v0.1** | Error-correction runs (`qec`, `qec_scaling`) | A Wilson 95% interval on each measured logical error rate; for a scaling run, the fitted suppression factor with its 95% range, kept apart from any projection |
-| **ZCC-Estimate-v0.2** | Error-mitigated values (`mitigate=True`) on `noisy.cpu` and on Rigetti, IQM Garnet, IQM Emerald and AQT IBEX (not IonQ), and neural ground states | A statistical uncertainty on the mitigated value, not a bound. On hardware it is a Mitigated Hardware Estimate |
+| **ZCC-Estimate-v0.3** | Error-mitigated values (`mitigate=True`) on `noisy.cpu` and on Rigetti, IQM Garnet, IQM Emerald and AQT IBEX (not IonQ), and neural ground states | A statistical uncertainty on the mitigated value, not a bound. On hardware it is a Mitigated Hardware Estimate. For a ground state, a ceiling and a floor with the true energy between them |
 
-ZCC-v0.1 covers `exact.cpu`, `exact.gpu`, `clifford`, `mps.quimb.cpu`, `mps.aer.cpu`,
-and `pauli.cpu`. It does **not** cover `noisy.cpu`, for the reason given in section 8.
-With mitigation, the mitigated value from `noisy.cpu` is certified under ZCC-Estimate-v0.2.
+ZCC-v0.1 covers `exact.cpu`, `exact.gpu`, `exact.tpu`, `clifford`, `mps.quimb.cpu`,
+`mps.aer.cpu`, `pauli.cpu`, `analog.pulser.cpu`, `analog.pulser.gpu`,
+`photonic.slos.cpu` and `photonic.gpu`. It does **not** cover `noisy.cpu`, for the
+reason given in section 8.
+With mitigation, the mitigated value from `noisy.cpu` is certified under ZCC-Estimate-v0.3.
 
 A `run_tomography()` result is **not eligible for any protocol**: the reconstruction
 does not carry a fidelity bound, so requesting a certificate returns 409. Its measured
@@ -527,9 +540,9 @@ A batched solve has one bound per point rather than one for the batch, because e
 is an independent search. Name the point to certify with `?index=N`, exactly as for a
 circuit batch.
 
-Every job may be exported as a signed certificate carrying a stable identifier. The
-certificate is retrievable without authentication, so a reader who was not party to
-the original run can check it:
+Any other finished job can be exported as a certificate carrying a stable identifier,
+except a `noisy.cpu` run without mitigation. The certificate is retrievable without
+authentication, so a reader who was not party to the original run can check it:
 
 ```
 GET https://api.zksf.org/certify/<cert_id>       # HTML verification page
@@ -544,20 +557,21 @@ boundaries:
 1. A ZCC-v0.1 bound quantifies the error introduced by the approximation used in that
    specific run. It does not bound error arising from an incorrectly specified circuit,
    nor from finite sampling, which is reported separately as shot noise.
-2. Rigorous single-run bounds are available on the quimb MPS engine. Other engines
-   report a convergence-based accuracy statement, which is diagnostic rather than a
-   proof.
+2. A bound measured in a single run is available on the quimb MPS engine with
+   `certified=True`, and comes with every `pauli.cpu` result. By default the quimb
+   engine reports a convergence check, which is diagnostic rather than a bound.
+   `mps.aer.cpu` reports neither.
 3. **Noise-preview runs are not certifiable.** The `noisy.cpu` engine simulates a
    device noise model, so its output deliberately approximates a noisy machine rather
    than the ideal distribution. There is no ideal reference for a bound to be taken
    against, and no certificate is issued for these runs: a certificate request returns
-   409. With mitigation, the mitigated value is certified under ZCC-Estimate-v0.2.
+   409. With mitigation, the mitigated value is certified under ZCC-Estimate-v0.3.
 4. A ZHF-v0.1 fidelity is a measurement of one hardware run against a reference
    distribution. It characterises that execution on that device at that time. It does
    not predict the fidelity of a subsequent run.
 5. Direct verification requires an obtainable reference distribution, which constrains
    the circuit sizes for which ZHF-v0.1 can be evaluated in its direct mode.
-6. Protocol versions are pinned in the identifier (`v0.1`, `v0.2`). Version numbers below 1.0
+6. Protocol versions are pinned in the identifier (`v0.1`, `v0.3`). Version numbers below 1.0
    indicate that the specifications are not yet frozen.
 7. **Parameter sweeps run on simulation engines only.** Hardware is refused rather than
    silently fanned out: each provider task is queued and billed individually, so a

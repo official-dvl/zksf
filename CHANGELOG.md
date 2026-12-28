@@ -6,6 +6,37 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.6]
+
+### Fixed
+- PennyLane circuits are accepted (PennyLane 0.42 or later). The transpiler behind the
+  `multiframework` extra refused them, so PennyLane now writes the program itself and the
+  extra is not needed.
+  A tape works, and so does a QNode that takes no arguments. One that returns
+  `qml.expval` is refused with what to do instead.
+
+### Changed
+- The README, `docs/CERTIFICATION.md`, the quickstart notebook, the Zenodo description
+  and the `CITATION.cff` abstract name ZCC-Estimate-v0.3. A ground-state search now carries a
+  floor worked out from the Hamiltonian instead of from the run's own energy variance,
+  so both of its limits hold whatever the run does. Mitigated values are stated as
+  before, and certificates already issued stay on v0.2. Existing code keeps working
+  without changes.
+- The README's engine table lists `exact.tpu`, `neural.gpu`, `photonic.gpu` and
+  `analog.pulser.gpu`, which the client could already run, and gives the ceiling of
+  `exact.cpu` and `noisy.cpu` as 29 qubits, not 30.
+- The README and `docs/CERTIFICATION.md` name every engine ZCC-v0.1 covers: `exact.tpu`
+  and the four analog and photonic simulators were missing.
+- They also say what each engine reports about its accuracy. `pauli.cpu` gives a bound
+  on every run, not a diagnostic; `mps.aer.cpu` gives no error figure; and the
+  `mps.quimb.cpu` bound is called measured rather than rigorous.
+- The README no longer calls a certificate signed: anyone can check one, but it carries no
+  digital signature. It also names the two kinds of run that get none.
+- `docs/CERTIFICATION.md` says what a hardware run too wide for an exact reference gets: a
+  certificate that states no fidelity.
+- `examples/README.md` lists all fourteen notebooks, and the quickstart names all five gate
+  processors.
+
 ## [0.13.5]
 
 ### Fixed

@@ -17,8 +17,9 @@ abstract: >-
   protocols are defined: ZCC-v0.1 for simulated results, ZHF-v0.1 for
   quantum-hardware fidelity, ZQEC-v0.1 for the logical error rate of a quantum
   error correction memory experiment, reported with a 95% confidence interval,
-  and ZCC-Estimate-v0.2 for error-mitigated values, stated with a statistical
-  uncertainty rather than a bound, and neural ground-state energies.
+  and ZCC-Estimate-v0.3 for error-mitigated values, stated with a statistical
+  uncertainty rather than a bound, and neural ground-state energies, stated with
+  a limit on each side.
   Certificates are independently verifiable without authentication.
 keywords:
   - quantum computing
@@ -32,4 +33,4 @@ keywords:
   - logical qubits
   - error mitigation
 license: MIT
-version: 0.13.5
+version: 0.13.6
