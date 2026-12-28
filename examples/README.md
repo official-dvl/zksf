@@ -1,9 +1,10 @@
 # Examples
 
-Seven notebooks and six scripts. Every notebook opens in Colab with nothing installed,
-and in each one the part that builds a circuit and reads a published certificate needs no
-account and costs nothing. Running a new job is opt-in at the end of each notebook, and
-priced with a free `estimate()` call first.
+Fourteen notebooks and six scripts, plus the scripts behind the published
+[AI](ai/README.md) and [cryptography](crypto/README.md) results. Every notebook opens in
+Colab with nothing installed. In the quickstart and the circuit tutorials, the part that
+builds a circuit and reads a published certificate needs no account and costs nothing;
+running a new job is opt-in at the end, and priced with a free `estimate()` call first.
 
 ## Start here
 
@@ -17,8 +18,9 @@ fidelity. Four accuracy regimes, side by side, none of them simulated for the oc
 
 ## Algorithm tutorials
 
-Each notebook builds the circuit in Qiskit, then reads the certificate for the run that
-produced the published result, so the number in the article is the number you see.
+Each circuit notebook builds the circuit in Qiskit, then reads the certificate for the run
+that produced the published result, so the number in the article is the number you see. The
+last one runs entirely on your own machine.
 
 | Notebook | What it covers | Written up |
 |---|---|---|
@@ -28,6 +30,21 @@ produced the published result, so the number in the article is the number you se
 | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/official-dvl/zksf/blob/main/examples/tutorials/vqe-h2.ipynb) [vqe-h2](tutorials/vqe-h2.ipynb) | Ground-state energy of H2, via an observable | [Article](https://zksf.org/blog/vqe-h2-molecule-ground-state/) |
 | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/official-dvl/zksf/blob/main/examples/tutorials/bernstein-vazirani.ipynb) [bernstein-vazirani](tutorials/bernstein-vazirani.ipynb) | A hidden bitstring recovered in one query | [Article](https://zksf.org/blog/bernstein-vazirani-algorithm/) |
 | [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/official-dvl/zksf/blob/main/examples/tutorials/quantum-teleportation.ipynb) [quantum-teleportation](tutorials/quantum-teleportation.ipynb) | Moving a state using entanglement alone | [Article](https://zksf.org/blog/quantum-teleportation-circuit/) |
+| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/official-dvl/zksf/blob/main/examples/tutorials/rydberg-antiferromagnetic-chain.ipynb) [rydberg-antiferromagnetic-chain](tutorials/rydberg-antiferromagnetic-chain.ipynb) | Neutral atoms settling into an alternating pattern, simulated on your own machine | [Article](https://zksf.org/blog/rydberg-blockade-antiferromagnetic-order/) |
+
+## Benchmarks
+
+The notebooks behind the [applications pages](https://zksf.org/applications/), each measured against a
+classical baseline where one exists.
+
+| Notebook | What it covers | Written up |
+|---|---|---|
+| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/official-dvl/zksf/blob/main/examples/benchmarks/portfolio-optimisation.ipynb) [portfolio-optimisation](benchmarks/portfolio-optimisation.ipynb) | QAOA against the provable optimum | [Finance](https://zksf.org/applications/finance/) |
+| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/official-dvl/zksf/blob/main/examples/benchmarks/molecular-ground-state.ipynb) [molecular-ground-state](benchmarks/molecular-ground-state.ipynb) | What limits the accuracy of VQE | [Chemistry](https://zksf.org/applications/chemistry/) |
+| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/official-dvl/zksf/blob/main/examples/benchmarks/satellite-tasking.ipynb) [satellite-tasking](benchmarks/satellite-tasking.ipynb) | Choosing satellite observations, one qubit per request | [Space](https://zksf.org/applications/space/) |
+| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/official-dvl/zksf/blob/main/examples/benchmarks/qubo-sectors.ipynb) [qubo-sectors](benchmarks/qubo-sectors.ipynb) | Logistics, manufacturing and traffic instances, against their true optima | [Applications](https://zksf.org/applications/) |
+| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/official-dvl/zksf/blob/main/examples/benchmarks/encoding-cost.ipynb) [encoding-cost](benchmarks/encoding-cost.ipynb) | Why routing and scheduling need too many qubits | [Logistics](https://zksf.org/applications/logistics/) |
+| [![Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/official-dvl/zksf/blob/main/examples/benchmarks/cryptography-resource-estimate.ipynb) [cryptography-resource-estimate](benchmarks/cryptography-resource-estimate.ipynb) | How large a machine would have to be to break a key | [Cryptography](https://zksf.org/applications/cryptography/) |
 
 ## Scripts
 
