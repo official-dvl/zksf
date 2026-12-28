@@ -1,4 +1,4 @@
-# Certification protocols: ZCC-v0.1, ZHF-v0.1, ZQEC-v0.1 and ZCC-Estimate-v0.2
+# Certification protocols: ZCC-v0.1, ZHF-v0.1, ZQEC-v0.1 and ZCC-Estimate-v0.3
 
 This document describes what ZKSF certificates assert, how they are produced, and
 what they do not claim. It is a reference for users of `qsim-sdk`. The normative
@@ -26,7 +26,9 @@ checkable by someone who did not perform the run.
 ## 2. ZCC-v0.1: certification of simulated results
 
 **Applies to:** results produced by classical simulation engines, specifically
-`exact.cpu`, `exact.gpu`, `clifford`, `mps.quimb.cpu`, `mps.aer.cpu`, and `pauli.cpu`.
+`exact.cpu`, `exact.gpu`, `exact.tpu`, `clifford`, `mps.quimb.cpu`, `mps.aer.cpu`,
+`pauli.cpu`, `analog.pulser.cpu`, `analog.pulser.gpu`, `photonic.slos.cpu` and
+`photonic.gpu`.
 
 **Does not apply to:** `noisy.cpu`. See section 2.4.
 
@@ -80,11 +82,15 @@ bound. The example above is chosen deliberately so the bound is doing real work.
 |---|---|---|
 | `exact.cpu` | Yes | Exact, no approximation error |
 | `exact.gpu` | Yes | Exact, no approximation error |
+| `exact.tpu` | Yes | Exact, in single precision: rounding of order 1e-7 per gate |
 | `clifford` | Yes | Exact within the stabilizer formalism |
-| `mps.quimb.cpu` | Yes | Rigorous single-run truncation bound in certified mode |
-| `mps.aer.cpu` | Yes | Convergence diagnostic |
-| `pauli.cpu` | Yes | Convergence diagnostic on truncated operator weight |
-| `noisy.cpu` | **No** | Not applicable, see below. With mitigation, ZCC-Estimate-v0.2 (section 5) |
+| `mps.quimb.cpu` | Yes | Measured single-run bound in certified mode, see 7.4 and 7.5; otherwise a convergence diagnostic |
+| `mps.aer.cpu` | Yes | No error figure: Aer does not report what it truncated. For cross-checking |
+| `pauli.cpu` | Yes | Bound on the expectation value from the discarded coefficient mass, on every run |
+| `analog.pulser.cpu`, `analog.pulser.gpu` | Yes | Exact, the state is integrated without truncation |
+| `photonic.slos.cpu` | Yes | Exact, no approximation error |
+| `photonic.gpu` | Yes | Sampled from the exact distribution, shot noise only |
+| `noisy.cpu` | **No** | Not applicable, see below. With mitigation, ZCC-Estimate-v0.3 (section 5) |
 
 ### 2.4 Why noise-preview runs are not certified
 
@@ -99,7 +105,7 @@ answers a certificate request for one with HTTP 409 and says why.
 
 With error mitigation (`mitigate=True` and an observable) the reported figure is no longer
 a sample of the noisy distribution but an estimate of the ideal expectation value, and it
-is certified as one under ZCC-Estimate-v0.2 (section 5).
+is certified as one under ZCC-Estimate-v0.3 (section 5).
 
 Use `noisy.cpu` to anticipate how a circuit will behave on hardware. Use `qpu.rigetti`
 or `qpu.ionq` with ZHF-v0.1 when a measured, certifiable fidelity is required.
@@ -121,10 +127,10 @@ issued for superconducting, trapped-ion, photonic and neutral-atom runs alike, e
 compared against its own exact local engine, and a neutral-atom sequence is compared
 against `analog.pulser.cpu` rather than against a gate simulator.
 
-That reference is also the ceiling. A neutral-atom run wider than 14 atoms, or a photonic
-program past 12 modes, returns results and **no certificate**, because nothing can
-compute the distribution to compare it against. The limit belongs to the simulator, not
-to the hardware, which is why the processors accept far more than the certifiable range.
+That reference is also the ceiling. It is computed up to 24 qubits, 14 atoms or 12 modes.
+Past that a run returns results, and its certificate **states no fidelity**, because there
+is no exact distribution to compare the counts with. The limit belongs to the simulator,
+not to the hardware, which is why the processors accept far more than can be compared.
 
 ### 3.1 Direct verification mode
 
@@ -291,7 +297,7 @@ rotated surface code is laid out on a coordinate grid whose corners are never us
 that field reports 26 for a distance-3 code that touches 17. A rotated code of distance
 `d` uses `2d^2 - 1` physical qubits and an unrotated one `(2d-1)^2`.
 
-## 5. ZCC-Estimate-v0.2: estimates, stated as estimates
+## 5. ZCC-Estimate-v0.3: estimates, stated as estimates
 
 **Applies to:** zero-noise extrapolation (error mitigation, `mitigate=True` with an
 observable) on `noisy.cpu` and on four gate QPUs, namely Rigetti, IQM Garnet, IQM Emerald
@@ -328,9 +334,31 @@ Live examples:
   value of 1: raw 0.640, mitigated 0.674 with a one-sigma uncertainty of 0.060, toward the
   ideal without reaching it, and carrying the advisory).
 
-A neural ground-state search reports an energy with an unconditional ceiling, from the
-variational principle widened by five standard errors, and a floor that holds only under
-a stated condition. The certificate keeps the two apart and never merges them.
+Both were issued under v0.2. Version 0.3 states a mitigated value the same way, and a
+certificate keeps the version it was issued under.
+
+A neural ground-state search reports an energy and two limits on the true one. The limits
+come from different places, so the certificate keeps them apart and never merges them.
+
+- **The ceiling comes from the run.** The variational principle puts the true ground state
+  at or below the energy of any trial state. The measured energy, widened by five standard
+  errors, is therefore an upper limit whether the network trained well or not.
+- **The floor comes from the Hamiltonian**, not from the run, so it holds even when the
+  network settles on the wrong state. `floor_method` says how it was worked out:
+  - `exact_diagonalization`: a small Hamiltonian (up to 20 spins for a chain, fewer with
+    many terms or in a batch) is solved exactly, and the floor is set just under the
+    answer. The margin follows [van Dorsselaer, Hochstenbach and van der Vorst
+    (1999)](https://ir.cwi.nl/pub/4505/) and keeps the chance of a floor that is too high
+    below one in a billion.
+  - `anderson`: a larger Hamiltonian is split into overlapping groups of spins, each
+    solved exactly, and their lowest energies are added up. The true energy is never below
+    that sum ([Anderson, 1951](https://doi.org/10.1103/PhysRev.83.1260)), but the floor is
+    looser: in our tests it sat 0.02% to 0.64% below the true energy on rings of 24 and 40
+    spins, and 13.9% below it on a 6 by 6 square lattice.
+
+Up to v0.2 the floor was read from the run's own energy variance. It held only if the run
+had settled on the ground state, which a run cannot check about itself. Those certificates
+say `floor_is_conditional: true`, and on them only the ceiling is a limit.
 
 ## 6. Certificate lifecycle and independent verification
 
@@ -371,9 +399,10 @@ Declared explicitly. A certification claim is only as credible as its stated bou
    circuit expresses the intended computation.
 2. **Shot noise is separate.** Finite sampling error is reported independently of the
    approximation bound and is not folded into it.
-3. **Certified mode is engine-dependent.** Single-run measured bounds are available on
-   the quimb MPS engine. Other engines report convergence diagnostics, which do not
-   carry the same force, and `noisy.cpu` is outside the protocol entirely.
+3. **The statement depends on the engine.** Certified mode exists on the quimb MPS
+   engine; without it that engine reports a convergence diagnostic, which does not carry
+   the same force. `pauli.cpu` reports a bound on every run, `mps.aer.cpu` reports no
+   error figure, and `noisy.cpu` is outside the protocol entirely.
 4. **The MPS bound assumes incoherent accumulation, and that assumption can fail.**
    Writing eps for the total discarded weight, the reported per-outcome bound is
    sqrt(2*eps). Each individual truncation is optimal by Eckart-Young and eps is
